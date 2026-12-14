@@ -9,9 +9,9 @@ import java.util.Optional;
 
 public interface ProductRepository extends JpaRepository<ProductEntity, Long> {
 
-    Optional<ProductEntity> findBySku(long sku);
+    Optional<ProductEntity> findBySku(String sku);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<ProductEntity> findForUpdateBySku(long sku);
+    Optional<ProductEntity> findForUpdateBySku(String sku);
 
 }

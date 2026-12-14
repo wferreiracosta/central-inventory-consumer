@@ -17,7 +17,7 @@ Para uma tabela existente sem restrição e sem duplicatas, aplique a alteraçã
 ALTER TABLE products ADD CONSTRAINT uk_products_sku UNIQUE (sku);
 ```
 
-Confirme a presença da restrição no catálogo do banco. Não dependa de `ddl-auto=update` para validar uma migração. Em uma base nova, o mapeamento JPA já declara a restrição.
+Confirme a presença da restrição no catálogo do banco. Em uma base nova, `schema.sql` cria a restrição e o Hibernate valida a estrutura. Para converter dados numéricos antigos, consulte a [migração do SKU](identidade-sku.md).
 
 A recuperação de uma criação simultânea reconhece o SQLState 23505 e o nome da restrição ou do índice gerado pelo H2. Ao mudar de banco, valide essa identificação e o bloqueio de escrita com o driver de destino.
 

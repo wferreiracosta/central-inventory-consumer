@@ -23,7 +23,7 @@ public class ProductPersistenceAdapter implements ProductPort {
     private final ProductRepository repository;
 
     @Override
-    public Optional<Product> findBySku(long sku) {
+    public Optional<Product> findBySku(String sku) {
         return repository.findForUpdateBySku(sku).map(this::toDomain);
     }
 

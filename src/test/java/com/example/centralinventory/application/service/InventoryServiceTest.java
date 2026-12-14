@@ -39,7 +39,7 @@ public class InventoryServiceTest {
             "1,1,DECREMENT"
     }, nullValues = "null")
     @DisplayName("Testing product not found")
-    void testingNotFoundProduct(Long sku, Long quantity, OperationEnum operationEnum) {
+    void testingNotFoundProduct(String sku, Long quantity, OperationEnum operationEnum) {
         final var event = new EventDTO(sku, quantity, operationEnum);
         when(productPort.findBySku(event.sku())).thenReturn(Optional.empty());
         service.applyEvent(event);
@@ -53,7 +53,7 @@ public class InventoryServiceTest {
             "1,2,DECREMENT,0"
     }, nullValues = "null")
     @DisplayName("Should correctly adjust quantity for increment and decrement operations")
-    void shouldAdjustQuantityAccordingToOperation(Long sku, Long quantity, OperationEnum operationEnum, long expectedQuantity) {
+    void shouldAdjustQuantityAccordingToOperation(String sku, Long quantity, OperationEnum operationEnum, long expectedQuantity) {
         final var event = new EventDTO(sku, quantity, operationEnum);
 
         when(productPort.findBySku(sku)).thenReturn(Optional.of(new Product(1L, sku, 2)));
@@ -71,10 +71,10 @@ public class InventoryServiceTest {
 
     @Test
     void shouldIgnoreDuplicateCreation() {
-        var product = Product.create(1, 5);
-        when(productPort.findBySku(1L)).thenReturn(Optional.of(product));
+        var product = Product.create("1", 5);
+        when(productPort.findBySku("1")).thenReturn(Optional.of(product));
 
-        service.applyEvent(new EventDTO(1L, 10L, OperationEnum.CREATE));
+        service.applyEvent(new EventDTO("1", 10L, OperationEnum.CREATE));
 
         assertEquals(5, product.getQuantity());
         verify(productPort, never()).save(any());
@@ -82,9 +82,9 @@ public class InventoryServiceTest {
 
     @Test
     void shouldRejectOverflowWithoutSavingOrChangingQuantity() {
-        var product = Product.create(1, Long.MAX_VALUE);
-        when(productPort.findBySku(1L)).thenReturn(Optional.of(product));
-        var event = new EventDTO(1L, 1L, OperationEnum.INCREMENT);
+        var product = Product.create("1", Long.MAX_VALUE);
+        when(productPort.findBySku("1")).thenReturn(Optional.of(product));
+        var event = new EventDTO("1", 1L, OperationEnum.INCREMENT);
 
         assertThrows(ArithmeticException.class, () -> service.applyEvent(event));
 
@@ -95,7 +95,7 @@ public class InventoryServiceTest {
     @Test
     @DisplayName("should create a new product")
     void shouldCreateANewProduct(){
-        final var event = new EventDTO(1L, 10L, OperationEnum.CREATE);
+        final var event = new EventDTO("1", 10L, OperationEnum.CREATE);
 
         when(productPort.findBySku(event.sku())).thenReturn(Optional.empty());
 

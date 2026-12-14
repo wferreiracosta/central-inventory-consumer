@@ -8,10 +8,10 @@ import lombok.Getter;
 public class Product {
 
     private final Long id;
-    private final long sku;
+    private final String sku;
     private long quantity;
 
-    public static Product create(long sku, long quantity) {
+    public static Product create(String sku, long quantity) {
         if (quantity < 0) {
             throw new IllegalArgumentException("A quantidade inicial não pode ser negativa.");
         }

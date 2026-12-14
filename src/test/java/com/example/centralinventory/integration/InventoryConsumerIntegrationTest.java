@@ -3,20 +3,16 @@ package com.example.centralinventory.integration;
 import com.example.centralinventory.application.dto.EventDTO;
 import com.example.centralinventory.infrastructure.adapter.out.persistence.ProductRepository;
 import com.example.centralinventory.infrastructure.adapter.out.persistence.entity.ProductEntity;
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import org.apache.kafka.clients.producer.ProducerRecord;
-import org.apache.kafka.common.errors.SerializationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.kafka.support.serializer.JsonDeserializer;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.kafka.test.utils.ContainerTestUtils;
 import org.springframework.test.annotation.DirtiesContext;
@@ -27,7 +23,6 @@ import java.time.Duration;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 @SpringBootTest
@@ -60,18 +55,31 @@ class InventoryConsumerIntegrationTest {
     }
 
     @Test
-    void appliesProducerEventsInOrderOnTheSamePartition() throws Exception {
-        int partition = send(producerRecord("123", 5, "create"));
-        awaitQuantity(123, 5);
-        assertThat(send(producerRecord("123", 2, "increment"))).isEqualTo(partition);
-        awaitQuantity(123, 7);
-        assertThat(send(producerRecord("123", 3, "decrement"))).isEqualTo(partition);
-        awaitQuantity(123, 4);
+    void keepsProducerKeysDistinctAcrossAllOperations() throws Exception {
+        for (String sku : new String[]{"123", "00123", "A12"}) {
+            int partition = send(producerRecord(sku, 5, "create"));
+            awaitQuantity(sku, 5);
+            assertThat(send(producerRecord(sku, 2, "increment"))).isEqualTo(partition);
+            awaitQuantity(sku, 7);
+            assertThat(send(producerRecord(sku, 3, "decrement"))).isEqualTo(partition);
+            awaitQuantity(sku, 4);
+        }
+        assertThat(repository.count()).isEqualTo(3);
+        assertThat(repository.findAll()).allSatisfy(product -> assertThat(product.getQuantity()).isEqualTo(4));
+    }
+
+    @Test
+    void preservesCaseAndSpaces() throws Exception {
+        for (String sku : new String[]{"A", "a", " A "}) {
+            send(producerRecord(sku, 1, "create"));
+            awaitQuantity(sku, 1);
+        }
+        assertThat(repository.count()).isEqualTo(3);
     }
 
     @ParameterizedTest
     @CsvSource({"1,increment,3", "2,decrement,1", "3,create,1"})
-    void acceptsLegacyNumericSkuWithoutKeyOrHeader(long sku, String operation, long expected) throws Exception {
+    void acceptsLegacyNumericSkuWithoutKeyOrHeader(String sku, String operation, long expected) throws Exception {
         if (!operation.equals("create")) {
             var entity = new ProductEntity();
             entity.setQuantity(2);
@@ -79,25 +87,9 @@ class InventoryConsumerIntegrationTest {
             repository.save(entity);
         }
 
-        var json = "{\"sku\":%d,\"quantity\":1,\"operation\":\"%s\"}".formatted(sku, operation);
+        var json = "{\"sku\":%s,\"quantity\":1,\"operation\":\"%s\"}".formatted(sku, operation);
         send(new ProducerRecord<>(TOPIC, json));
         awaitQuantity(sku, expected);
-    }
-
-    // Temporary characterization of Long conversion pending a catalog decision on SKU identity.
-    @ParameterizedTest
-    @ValueSource(strings = {"create", "increment", "decrement"})
-    void characterizesCurrentSkuConversionOutsideTheBroker(String operation) {
-        try (var reader = new JsonDeserializer<>(EventDTO.class)) {
-            var letters = producerRecord("A12", 2, operation);
-            assertThatThrownBy(() -> reader.deserialize(TOPIC, letters.headers(), letters.value().getBytes(UTF_8)))
-                    .isInstanceOf(SerializationException.class)
-                    .hasRootCauseInstanceOf(InvalidFormatException.class);
-
-            var padded = producerRecord("00123", 2, operation);
-            var event = reader.deserialize(TOPIC, padded.headers(), padded.value().getBytes(UTF_8));
-            assertThat(event.sku()).isEqualTo(123L);
-        }
     }
 
     private ProducerRecord<String, String> producerRecord(String sku, long quantity, String operation) {
@@ -111,7 +103,7 @@ class InventoryConsumerIntegrationTest {
         return kafkaTemplate.send(record).get(10, SECONDS).getRecordMetadata().partition();
     }
 
-    private void awaitQuantity(long sku, long expected) {
+    private void awaitQuantity(String sku, long expected) {
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 assertThat(repository.findBySku(sku)).hasValueSatisfying(product -> {
                     assertThat(product.getSku()).isEqualTo(sku);

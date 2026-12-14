@@ -64,26 +64,26 @@ class InventoryConcurrencyTest {
             return call.callRealMethod();
         }).when(adapter).save(any(Product.class));
 
-        var create = new EventDTO(1L, 10L, CREATE);
+        var create = new EventDTO("1", 10L, CREATE);
         concurrently(create, create);
 
-        verify(adapter, times(3)).findBySku(1L);
+        verify(adapter, times(3)).findBySku("1");
         assertThat(repository.count()).isOne();
-        assertThat(repository.findBySku(1).orElseThrow().getQuantity()).isEqualTo(10);
+        assertThat(repository.findBySku("1").orElseThrow().getQuantity()).isEqualTo(10);
     }
 
     @Test
     void concurrentIncrementsKeepBothChanges() throws Exception {
-        service.applyEvent(new EventDTO(1L, 10L, CREATE));
+        service.applyEvent(new EventDTO("1", 10L, CREATE));
         var reads = new CyclicBarrier(2);
         doAnswer(call -> {
             reads.await(5, SECONDS);
             return call.callRealMethod();
-        }).when(adapter).findBySku(1L);
+        }).when(adapter).findBySku("1");
 
-        concurrently(new EventDTO(1L, 2L, INCREMENT), new EventDTO(1L, 3L, INCREMENT));
+        concurrently(new EventDTO("1", 2L, INCREMENT), new EventDTO("1", 3L, INCREMENT));
 
-        assertThat(repository.findBySku(1).orElseThrow().getQuantity()).isEqualTo(15);
+        assertThat(repository.findBySku("1").orElseThrow().getQuantity()).isEqualTo(15);
     }
 
     @Test
@@ -91,10 +91,10 @@ class InventoryConcurrencyTest {
     void logsCommittedAndIgnoredEvents(CapturedOutput output) {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var listener = new InventoryConsumer(service, factory.getValidator());
-            var create = new EventDTO(1L, 10L, CREATE);
+            var create = new EventDTO("1", 10L, CREATE);
             listener.consume(new ConsumerRecord<>("adjust", 2, 10L, null, create));
             listener.consume(new ConsumerRecord<>("adjust", 2, 11L, null, create));
-            listener.consume(new ConsumerRecord<>("adjust", 2, 12L, null, new EventDTO(2L, 1L, INCREMENT)));
+            listener.consume(new ConsumerRecord<>("adjust", 2, 12L, null, new EventDTO("2", 1L, INCREMENT)));
         }
         assertThat(output.getOut())
                 .containsPattern("topic=adjust partition=2 offset=10 operation=CREATE durationNs=[0-9]+ result=APPLIED")
@@ -106,7 +106,7 @@ class InventoryConcurrencyTest {
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void failureAfterFlushRollsBackChanges(CapturedOutput output) {
-        service.applyEvent(new EventDTO(1L, 10L, CREATE));
+        service.applyEvent(new EventDTO("1", 10L, CREATE));
         doAnswer(call -> {
             call.callRealMethod();
             throw new IllegalStateException("After flush");
@@ -114,14 +114,14 @@ class InventoryConcurrencyTest {
 
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var listener = new InventoryConsumer(service, factory.getValidator());
-            var increment = new EventDTO(1L, 2L, INCREMENT);
+            var increment = new EventDTO("1", 2L, INCREMENT);
             assertThatThrownBy(() -> listener.consume(new ConsumerRecord<>("adjust", 2, 13L, null, increment)))
                     .isInstanceOf(IllegalStateException.class).hasMessage("After flush");
         }
         assertThat(output.getOut())
                 .containsPattern("topic=adjust partition=2 offset=13 operation=INCREMENT durationNs=[0-9]+ attempt=FAILED")
                 .doesNotContain("result=APPLIED", "EventDTO[");
-        assertThat(repository.findBySku(1).orElseThrow().getQuantity()).isEqualTo(10);
+        assertThat(repository.findBySku("1").orElseThrow().getQuantity()).isEqualTo(10);
     }
 
     @Test
@@ -129,8 +129,8 @@ class InventoryConcurrencyTest {
         var failure = new DataIntegrityViolationException("Other constraint");
         doThrow(failure).when(adapter).save(any(Product.class));
 
-        assertThatThrownBy(() -> service.applyEvent(new EventDTO(1L, 10L, CREATE))).isSameAs(failure);
-        verify(adapter).findBySku(1L);
+        assertThatThrownBy(() -> service.applyEvent(new EventDTO("1", 10L, CREATE))).isSameAs(failure);
+        verify(adapter).findBySku("1");
     }
 
     private void concurrently(EventDTO first, EventDTO second) throws Exception {
