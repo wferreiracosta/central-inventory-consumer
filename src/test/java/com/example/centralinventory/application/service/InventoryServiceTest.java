@@ -15,6 +15,7 @@ import org.mockito.Mock;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 import static org.mockito.MockitoAnnotations.openMocks;
 
@@ -41,7 +42,7 @@ public class InventoryServiceTest {
         final var event = new EventDTO(sku, quantity, operationEnum);
         when(productPort.findBySku(event.sku())).thenReturn(Optional.empty());
         service.applyEvent(event);
-        verify(productPort, times(0)).save(any(Product.class));
+        verify(productPort, never()).save(any());
     }
 
     @ParameterizedTest
@@ -65,6 +66,29 @@ public class InventoryServiceTest {
         Product saved = captor.getValue();
         assertEquals(expectedQuantity, saved.getQuantity());
         assertEquals(sku, saved.getSku());
+    }
+
+    @Test
+    void shouldIgnoreDuplicateCreation() {
+        var product = Product.create(1, 5);
+        when(productPort.findBySku(1L)).thenReturn(Optional.of(product));
+
+        service.applyEvent(new EventDTO(1L, 10L, OperationEnum.CREATE));
+
+        assertEquals(5, product.getQuantity());
+        verify(productPort, never()).save(any());
+    }
+
+    @Test
+    void shouldRejectOverflowWithoutSavingOrChangingQuantity() {
+        var product = Product.create(1, Long.MAX_VALUE);
+        when(productPort.findBySku(1L)).thenReturn(Optional.of(product));
+        var event = new EventDTO(1L, 1L, OperationEnum.INCREMENT);
+
+        assertThrows(ArithmeticException.class, () -> service.applyEvent(event));
+
+        assertEquals(Long.MAX_VALUE, product.getQuantity());
+        verify(productPort, never()).save(any());
     }
 
     @Test
