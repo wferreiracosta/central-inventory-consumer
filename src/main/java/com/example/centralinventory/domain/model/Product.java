@@ -22,7 +22,7 @@ public class Product {
         if (value < 0) {
             throw new IllegalArgumentException("O valor de incremento não pode ser negativo.");
         }
-        this.quantity += value;
+        this.quantity = Math.addExact(this.quantity, value);
     }
 
     public void decrement(long value) {
