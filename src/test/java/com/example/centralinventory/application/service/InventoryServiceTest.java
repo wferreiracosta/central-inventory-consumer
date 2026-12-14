@@ -2,8 +2,8 @@ package com.example.centralinventory.application.service;
 
 import com.example.centralinventory.application.dto.EventDTO;
 import com.example.centralinventory.domain.model.enums.OperationEnum;
-import com.example.centralinventory.infrastructure.adapter.out.persistence.ProductRepository;
-import com.example.centralinventory.infrastructure.adapter.out.persistence.entity.ProductEntity;
+import com.example.centralinventory.application.port.out.ProductPort;
+import com.example.centralinventory.domain.model.Product;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -21,14 +21,14 @@ import static org.mockito.MockitoAnnotations.openMocks;
 public class InventoryServiceTest {
 
     @Mock
-    private ProductRepository respository;
+    private ProductPort productPort;
 
     private InventoryService service;
 
     @BeforeEach
     void setUp() {
         openMocks(this);
-        service = new InventoryService(respository);
+        service = new InventoryService(productPort);
     }
 
     @ParameterizedTest
@@ -39,47 +39,32 @@ public class InventoryServiceTest {
     @DisplayName("Testing product not found")
     void testingNotFoundProduct(Long sku, Long quantity, OperationEnum operationEnum) {
         final var event = new EventDTO(sku, quantity, operationEnum);
-        when(respository.findBySku(event.sku())).thenReturn(Optional.empty());
+        when(productPort.findBySku(event.sku())).thenReturn(Optional.empty());
         service.applyEvent(event);
-        verify(respository, times(0)).save(any(ProductEntity.class));
+        verify(productPort, times(0)).save(any(Product.class));
     }
 
     @ParameterizedTest
     @CsvSource(value = {
-            "1,1,INCREMENT",
-            "1,1,DECREMENT",
-            "1,2,DECREMENT"
+            "1,1,INCREMENT,3",
+            "1,1,DECREMENT,1",
+            "1,2,DECREMENT,0"
     }, nullValues = "null")
     @DisplayName("Should correctly adjust quantity for increment and decrement operations")
-    void shouldAdjustQuantityAccordingToOperation(Long sku, Long quantity, OperationEnum operationEnum) {
+    void shouldAdjustQuantityAccordingToOperation(Long sku, Long quantity, OperationEnum operationEnum, long expectedQuantity) {
         final var event = new EventDTO(sku, quantity, operationEnum);
 
-        final var entity = new ProductEntity();
-        entity.setId(1L);
-        entity.setQuantity(2);
-        entity.setSku(sku);
-
-        when(respository.findBySku(event.sku())).thenReturn(Optional.of(entity));
-
-        final var expectedEntity = new ProductEntity();
-        expectedEntity.setSku(sku);
-        expectedEntity.setQuantity(entity.getQuantity());
-
-        if (operationEnum == OperationEnum.INCREMENT) {
-            expectedEntity.increment(quantity);
-        } else {
-            expectedEntity.decrement(quantity);
-        }
+        when(productPort.findBySku(sku)).thenReturn(Optional.of(new Product(1L, sku, 2)));
 
         service.applyEvent(event);
 
-        final var captor = ArgumentCaptor.forClass(ProductEntity.class);
-        verify(respository, times(1)).save(captor.capture());
-        verify(respository, times(1)).findBySku(event.sku());
+        final var captor = ArgumentCaptor.forClass(Product.class);
+        verify(productPort, times(1)).save(captor.capture());
+        verify(productPort, times(1)).findBySku(event.sku());
 
-        ProductEntity saved = captor.getValue();
-        assertEquals(expectedEntity.getQuantity(), saved.getQuantity());
-        assertEquals(expectedEntity.getSku(), saved.getSku());
+        Product saved = captor.getValue();
+        assertEquals(expectedQuantity, saved.getQuantity());
+        assertEquals(sku, saved.getSku());
     }
 
     @Test
@@ -87,26 +72,16 @@ public class InventoryServiceTest {
     void shouldCreateANewProduct(){
         final var event = new EventDTO(1L, 10L, OperationEnum.CREATE);
 
-        final var entity = new ProductEntity();
-        entity.setQuantity(event.quantity());
-        entity.setSku(event.sku());
-
-
-        final var expectedEntity = new ProductEntity();
-        entity.setId(1L);
-        expectedEntity.setSku(event.sku());
-        expectedEntity.setQuantity(entity.getQuantity());
-
-        when(respository.save(entity)).thenReturn(expectedEntity);
+        when(productPort.findBySku(event.sku())).thenReturn(Optional.empty());
 
         service.applyEvent(event);
 
-        final var captor = ArgumentCaptor.forClass(ProductEntity.class);
-        verify(respository, times(1)).save(captor.capture());
+        final var captor = ArgumentCaptor.forClass(Product.class);
+        verify(productPort, times(1)).save(captor.capture());
 
-        ProductEntity saved = captor.getValue();
-        assertEquals(expectedEntity.getQuantity(), saved.getQuantity());
-        assertEquals(expectedEntity.getSku(), saved.getSku());
+        Product saved = captor.getValue();
+        assertEquals(event.quantity(), saved.getQuantity());
+        assertEquals(event.sku(), saved.getSku());
     }
 
 }
