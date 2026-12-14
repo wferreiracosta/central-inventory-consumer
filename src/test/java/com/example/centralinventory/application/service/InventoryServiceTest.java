@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.Optional;
 
@@ -29,7 +30,7 @@ public class InventoryServiceTest {
     @BeforeEach
     void setUp() {
         openMocks(this);
-        service = new InventoryService(productPort);
+        service = new InventoryService(productPort, mock(PlatformTransactionManager.class));
     }
 
     @ParameterizedTest
