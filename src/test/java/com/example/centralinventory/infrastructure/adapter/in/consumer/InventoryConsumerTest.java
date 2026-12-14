@@ -39,6 +39,8 @@ class InventoryConsumerTest {
             "{\"quantity\":1,\"operation\":\"create\"}",
             "{\"sku\":1,\"operation\":\"create\"}",
             "{\"sku\":1,\"quantity\":1}",
+            "{\"sku\":\"\",\"quantity\":1,\"operation\":\"create\"}",
+            "{\"sku\":\"   \",\"quantity\":1,\"operation\":\"create\"}",
             "{\"sku\":null,\"quantity\":1,\"operation\":\"create\"}",
             "{\"sku\":1,\"quantity\":null,\"operation\":\"create\"}",
             "{\"sku\":1,\"quantity\":1,\"operation\":null}",
@@ -52,9 +54,17 @@ class InventoryConsumerTest {
 
     @Test
     void acceptsZeroQuantityWithoutRestrictingSkuSign() {
-        when(useCase.applyEvent(new EventDTO(-1L, 0L, CREATE))).thenReturn(APPLIED);
+        when(useCase.applyEvent(new EventDTO("-1", 0L, CREATE))).thenReturn(APPLIED);
         listener.consume(deserialize("{\"sku\":-1,\"quantity\":0,\"operation\":\"create\"}"));
-        verify(useCase).applyEvent(new EventDTO(-1L, 0L, CREATE));
+        verify(useCase).applyEvent(new EventDTO("-1", 0L, CREATE));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"true", "false", "1.0", "1e2", "[]", "{}"})
+    void rejectsNonTextAndNonIntegerSku(String token) {
+        String json = "{\"sku\":%s,\"quantity\":1,\"operation\":\"create\"}".formatted(token);
+        assertThrows(SerializationException.class, () -> listener.consume(deserialize(json)));
+        verifyNoInteractions(useCase);
     }
 
     @Test

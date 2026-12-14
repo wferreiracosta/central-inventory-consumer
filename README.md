@@ -15,6 +15,8 @@ Os testes usam Kafka embarcado e H2 isolado. O teste de reinício usa um arquivo
 
 ## Executar os dois serviços localmente
 
+Antes de usar um H2 existente com SKU numérico, siga a [migração offline e o plano de reversão](docs/identidade-sku.md). A inicialização bloqueia o esquema antigo.
+
 Use um ambiente de desenvolvimento isolado, com portas 9092, 19000, 8080 e 8081 livres. Os dois projetos definem contêineres com os mesmos nomes e portas. Suba **apenas o Compose do consumer**, que prepara os dois tópicos com uma partição cada. O Compose do producer prepara apenas o tópico de ajustes.
 
 ### 1. Iniciar o broker
@@ -45,7 +47,7 @@ O consumer usa a porta 8081. Para executar com o console desligado, use apenas `
 Abra o [console H2 do consumer](http://127.0.0.1:8081/h2-console) habilitado no passo anterior. No perfil local padrão, informe a URL JDBC `jdbc:h2:file:./data/central-inventory`, usuário `sa` e senha vazia. Se tiver alterado a conexão, use os valores configurados. Consulte a tabela diretamente.
 
 ```sql
-SELECT sku, quantity FROM products WHERE sku = 123;
+SELECT sku, quantity FROM products WHERE sku = '123';
 ```
 
 Comece sem produto 123 e sem ajustes pendentes em um banco de demonstração. Se já houver dados, use outro SKU livre em todos os passos. O H2 local persiste após reinício. Não apague saldos para repetir o exemplo.
@@ -67,7 +69,7 @@ Invoke-RestMethod -Uri $url -Method Post -ContentType 'application/json' -Body '
 
 Confira no Kafdrop os três registros com a mesma chave e partição, em offsets crescentes. O teste `InventoryConsumerIntegrationTest` reproduz o JSON, a chave e o header do producer com Kafka embarcado e verifica os três saldos. Ele não chama HTTP.
 
-O producer envia o SKU como texto. O consumer o converte para `Long`, portanto `A12` falha e `00123` converge para o mesmo saldo de `123` apesar das chaves distintas. A quantidade deve ser inteira e não negativa. O decremento tem piso zero. Uma soma fora do limite de `Long` falha sem alterar o saldo.
+O SKU é texto literal obrigatório. `123`, `00123` e `A12` têm saldos distintos. O consumer também lê inteiros JSON legados. A quantidade deve ser inteira e não negativa. O decremento tem piso zero. Uma soma fora do limite de `Long` falha sem alterar o saldo.
 
 ## Diagnosticar uma publicação sem ajuste
 

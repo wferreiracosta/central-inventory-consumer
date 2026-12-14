@@ -6,7 +6,7 @@ import java.util.Optional;
 
 public interface ProductPort {
 
-    Optional<Product> findBySku(long sku);
+    Optional<Product> findBySku(String sku);
 
     Product save(Product product);
 

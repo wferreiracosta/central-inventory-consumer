@@ -88,8 +88,8 @@ class KafkaRecoveryIntegrationTest {
                 }
                 return call.callRealMethod();
             }).when(template).send(argThat((ProducerRecord<Object, Object> record) -> ERROR.equals(record.topic())));
-            doThrow(new IllegalStateException("Temporary outage")).doCallRealMethod().when(adapter).findBySku(3L);
-            doThrow(new IllegalStateException("Unavailable")).when(adapter).findBySku(4L);
+            doThrow(new IllegalStateException("Temporary outage")).doCallRealMethod().when(adapter).findBySku("3");
+            doThrow(new IllegalStateException("Unavailable")).when(adapter).findBySku("4");
 
             String truncated = "{\"sku\":";
             String invalid = json(2, "unknown");
@@ -100,18 +100,18 @@ class KafkaRecoveryIntegrationTest {
             send("5", json(5, "create"));
 
             await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
-                assertThat(repository.findBySku(3)).isPresent();
-                assertThat(repository.findBySku(5)).isPresent();
+                assertThat(repository.findBySku("3")).isPresent();
+                assertThat(repository.findBySku("5")).isPresent();
             });
             assertThat(repository.count()).isEqualTo(2);
-            verify(adapter, times(2)).findBySku(3L);
-            verify(adapter, times(4)).findBySku(4L);
+            verify(adapter, times(2)).findBySku("3");
+            verify(adapter, times(4)).findBySku("4");
             assertThat(attempts.get()).isEqualTo(4);
 
             var errors = KafkaTestUtils.getRecords(consumer, Duration.ofSeconds(10), 3).iterator();
             assertError(errors.next(), "1", first, truncated);
             assertError(errors.next(), "2", second, invalid);
-            assertError(errors.next(), "4", exhausted, json(4, "create"));
+            assertError(errors.next(), "4", exhausted, "{\"sku\":\"4\",\"quantity\":5,\"operation\":\"create\"}");
             assertThat(errors.hasNext()).isFalse();
             var isolated = output.getOut().lines().filter(line -> line.contains("result=ISOLATED")).toList();
             assertThat(isolated).hasSize(3);
