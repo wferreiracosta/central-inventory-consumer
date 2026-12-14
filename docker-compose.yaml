@@ -1,14 +1,13 @@
-version: '3'
-
 services:
   kafka:
     container_name: central-inventory-kafka
-    image: confluentinc/cp-kafka:latest
+    image: confluentinc/cp-kafka:7.6.15
     networks:
       - broker-kafka
     ports:
       - "9092:9092"
     environment:
+      CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
       KAFKA_PROCESS_ROLES: 'broker,controller'
       KAFKA_NODE_ID: 1
       KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:29093'
@@ -18,14 +17,41 @@ services:
       KAFKA_ADVERTISED_LISTENERS: 'INTERNAL://kafka:29092,EXTERNAL://localhost:9092'
       KAFKA_INTER_BROKER_LISTENER_NAME: 'INTERNAL'
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+    healthcheck:
+      test: ["CMD", "kafka-topics", "--bootstrap-server", "kafka:29092", "--list"]
+      start_period: 20s
+      interval: 5s
+      timeout: 10s
+      retries: 12
 
-  kafdrop:
-    container_name: central-inventory-kafdrop
-    image: obsidiandynamics/kafdrop:latest
+  kafka-init:
+    image: confluentinc/cp-kafka:7.6.15
     networks:
       - broker-kafka
     depends_on:
-      - kafka
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        for topic in "$$ADJUST_TOPIC" "$$ERROR_TOPIC"; do
+          kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1
+        done
+    environment:
+      ADJUST_TOPIC: "${APP_KAFKA_TOPIC_ADJUST:-central-inventory-adjust}"
+      ERROR_TOPIC: "${INVENTORY_ERROR_TOPIC:-central-inventory-adjust-error}"
+
+  kafdrop:
+    container_name: central-inventory-kafdrop
+    image: obsidiandynamics/kafdrop:4.0.2
+    networks:
+      - broker-kafka
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
     ports:
       - 19000:9000
     environment:
