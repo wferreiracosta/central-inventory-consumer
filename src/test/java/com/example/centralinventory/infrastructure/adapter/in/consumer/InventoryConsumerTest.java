@@ -1,0 +1,68 @@
+package com.example.centralinventory.infrastructure.adapter.in.consumer;
+
+import com.example.centralinventory.application.dto.EventDTO;
+import com.example.centralinventory.application.port.in.InventoryUseCase;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validation;
+import jakarta.validation.ValidatorFactory;
+import org.apache.kafka.common.errors.SerializationException;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.kafka.support.serializer.JsonDeserializer;
+
+import static com.example.centralinventory.domain.model.enums.OperationEnum.CREATE;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+class InventoryConsumerTest {
+
+    private static final ValidatorFactory FACTORY = Validation.buildDefaultValidatorFactory();
+
+    private final InventoryUseCase useCase = mock(InventoryUseCase.class);
+    private final InventoryConsumer listener = new InventoryConsumer(useCase, FACTORY.getValidator());
+
+    @AfterAll
+    static void closeValidatorFactory() {
+        FACTORY.close();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"quantity\":1,\"operation\":\"create\"}",
+            "{\"sku\":1,\"operation\":\"create\"}",
+            "{\"sku\":1,\"quantity\":1}",
+            "{\"sku\":null,\"quantity\":1,\"operation\":\"create\"}",
+            "{\"sku\":1,\"quantity\":null,\"operation\":\"create\"}",
+            "{\"sku\":1,\"quantity\":1,\"operation\":null}",
+            "{\"sku\":1,\"quantity\":-1,\"operation\":\"create\"}"
+    })
+    void rejectsInvalidEventsBeforeCallingUseCase(String json) {
+        var event = deserialize(json);
+        assertThrows(ConstraintViolationException.class, () -> listener.consume(event));
+        verifyNoInteractions(useCase);
+    }
+
+    @Test
+    void acceptsZeroQuantityWithoutRestrictingSkuSign() {
+        listener.consume(deserialize("{\"sku\":-1,\"quantity\":0,\"operation\":\"create\"}"));
+        verify(useCase).applyEvent(new EventDTO(-1L, 0L, CREATE));
+    }
+
+    @Test
+    void unknownOperationFailsDuringConversionBeforeValidation() {
+        var json = "{\"sku\":1,\"quantity\":1,\"operation\":\"unknown\"}";
+        assertThrows(SerializationException.class, () -> listener.consume(deserialize(json)));
+        verifyNoInteractions(useCase);
+    }
+
+    private EventDTO deserialize(String json) {
+        try (var reader = new JsonDeserializer<>(EventDTO.class)) {
+            return reader.deserialize("central-inventory-adjust", json.getBytes(UTF_8));
+        }
+    }
+}
