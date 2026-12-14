@@ -5,6 +5,7 @@ import com.example.centralinventory.application.port.in.InventoryUseCase;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.errors.SerializationException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -12,12 +13,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
 
+import static com.example.centralinventory.application.port.in.AdjustmentResult.APPLIED;
 import static com.example.centralinventory.domain.model.enums.OperationEnum.CREATE;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class InventoryConsumerTest {
 
@@ -49,6 +52,7 @@ class InventoryConsumerTest {
 
     @Test
     void acceptsZeroQuantityWithoutRestrictingSkuSign() {
+        when(useCase.applyEvent(new EventDTO(-1L, 0L, CREATE))).thenReturn(APPLIED);
         listener.consume(deserialize("{\"sku\":-1,\"quantity\":0,\"operation\":\"create\"}"));
         verify(useCase).applyEvent(new EventDTO(-1L, 0L, CREATE));
     }
@@ -60,9 +64,10 @@ class InventoryConsumerTest {
         verifyNoInteractions(useCase);
     }
 
-    private EventDTO deserialize(String json) {
+    private ConsumerRecord<String, EventDTO> deserialize(String json) {
         try (var reader = new JsonDeserializer<>(EventDTO.class)) {
-            return reader.deserialize("central-inventory-adjust", json.getBytes(UTF_8));
+            return new ConsumerRecord<>("central-inventory-adjust", 0, 0L, null,
+                    reader.deserialize("central-inventory-adjust", json.getBytes(UTF_8)));
         }
     }
 }

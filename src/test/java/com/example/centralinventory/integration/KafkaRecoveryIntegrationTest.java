@@ -7,6 +7,9 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -70,7 +73,8 @@ class KafkaRecoveryIntegrationTest {
     }
 
     @Test
-    void preservesFailedRecordsAndContinuesInOrderAfterConfirmedRecovery() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void preservesFailedRecordsAndContinuesInOrderAfterConfirmedRecovery(CapturedOutput output) throws Exception {
         registry.getListenerContainers().forEach(container -> ContainerTestUtils.waitForAssignment(container, 1));
         var properties = KafkaTestUtils.consumerProps("audit", "false", broker);
         var factory = new DefaultKafkaConsumerFactory<>(properties, new StringDeserializer(), new ByteArrayDeserializer());
@@ -109,6 +113,11 @@ class KafkaRecoveryIntegrationTest {
             assertError(errors.next(), "2", second, invalid);
             assertError(errors.next(), "4", exhausted, json(4, "create"));
             assertThat(errors.hasNext()).isFalse();
+            var isolated = output.getOut().lines().filter(line -> line.contains("result=ISOLATED")).toList();
+            assertThat(isolated).hasSize(3);
+            assertThat(isolated.get(0)).contains("topic=" + SOURCE + " partition=0 offset=" + first + " operation=UNKNOWN");
+            assertThat(isolated.get(1)).contains("topic=" + SOURCE + " partition=0 offset=" + second + " operation=UNKNOWN");
+            assertThat(isolated.get(2)).contains("topic=" + SOURCE + " partition=0 offset=" + exhausted + " operation=CREATE");
         }
     }
 

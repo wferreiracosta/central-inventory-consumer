@@ -4,6 +4,6 @@ import com.example.centralinventory.application.dto.EventDTO;
 
 public interface InventoryUseCase {
 
-    void applyEvent(EventDTO event);
+    AdjustmentResult applyEvent(EventDTO event);
 
 }
